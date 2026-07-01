@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+build/
+dist/
+*.egg-info/
+*.so
+*.o
+.ninja_*
+
+# torch.utils.cpp_extension.load 默认会使用 ~/.cache/torch_extensions；
+# 若通过 TORCH_EXTENSIONS_DIR 将缓存放到项目内，也不要提交编译产物。
+.torch_extensions/
