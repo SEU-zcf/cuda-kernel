@@ -99,7 +99,9 @@ Codex 不得编造、补齐或猜测缺失的性能数据，不得选择性忽�
 
 即使进入性能优化协作，最终选择哪个方案、增加哪个实现仍由用户决定。除非用户进一步明确要求修改代码，否则 Codex 只分析和讨论，不实施优化。
 
-## 3. 本机禁止运行
+## 3. 执行环境约束与远端 GPU 基线
+
+### 3.1 本机禁止运行
 
 当前本地机器没有 NVIDIA GPU。Codex 在本机只负责阅读、分析和编辑；所有构建、运行和性能验证均由用户在远端 GPU 机器完成。
 
@@ -123,6 +125,57 @@ Codex 可以：
 - 编写供用户在远端运行的命令，但不得在本机执行。
 
 未经用户远端验证的代码只能标为“未在 GPU 环境验证”。不得表述为“编译成功”“测试通过”或“性能提升”。
+
+### 3.2 用户远端 GPU 性能分析基线
+
+除非用户为某次实验提供了不同的设备信息，后续源码性能分析、benchmark 解释、profiler 解读和候选优化讨论默认以下列用户远端 GPU 为硬件基线。该信息由用户提供，不代表本机环境。
+
+| 项目 | 远端设备信息 |
+| --- | --- |
+| GPU 型号 | NVIDIA H200 |
+| CUDA Driver / Runtime | 13.0 / 13.0 |
+| Compute Capability | 9.0 |
+| Global Memory | 143156 MiB（150110011392 bytes） |
+| Multiprocessors | 132 SM |
+| CUDA Cores / SM | 128 |
+| CUDA Cores | 16896 |
+| GPU Max Clock | 1980 MHz（1.98 GHz） |
+| Memory Clock | 3201 MHz |
+| Memory Bus Width | 6016-bit |
+| L2 Cache | 62914560 bytes |
+| Maximum Texture Dimension | 1D=(131072), 2D=(131072, 65536), 3D=(16384, 16384, 16384) |
+| Maximum Layered 1D Texture | 1D=(32768), 2048 layers |
+| Maximum Layered 2D Texture | 2D=(32768, 32768), 2048 layers |
+| Constant Memory | 65536 bytes |
+| Shared Memory / Block | 49152 bytes |
+| Shared Memory / SM | 233472 bytes |
+| Registers / Block | 65536 |
+| Warp Size | 32 |
+| Maximum Threads / SM | 2048 |
+| Maximum Threads / Block | 1024 |
+| Maximum Block Dimension | (1024, 1024, 64) |
+| Maximum Grid Dimension | (2147483647, 65535, 65535) |
+| Maximum Memory Pitch | 2147483647 bytes |
+| Texture Alignment | 512 bytes |
+| Concurrent Copy and Kernel Execution | Yes，3 copy engines |
+| Kernel Runtime Limit | No |
+| Integrated GPU Sharing Host Memory | No |
+| Host Page-locked Memory Mapping | Yes |
+| Surface Alignment Requirement | Yes |
+| ECC | Enabled |
+| Unified Addressing（UVA） | Yes |
+| Managed Memory | Yes |
+| Compute Preemption | Yes |
+| Cooperative Kernel Launch | Yes |
+| PCI Domain / Bus / Location | 0 / 24 / 0 |
+
+使用该基线时应遵循：
+
+- 可用它分析线程块上限、SM 并发、shared memory 和 register 资源约束、L2 工作集、访存带宽需求及硬件特性适用性；
+- 不得仅凭设备规格宣称某项实现更快，性能结论仍需用户远端 benchmark 或 profiler 输出支持；
+- 每次正式性能记录仍需保存 commit、实际命令、GPU 型号、CUDA、PyTorch、shape、dtype、warmup、重复次数和统计量；
+- 如果某次实验的设备、软件版本或运行配置不同，应以该次实验记录为准，不能与本基线结果直接混合比较；
+- 理论带宽、吞吐上限等派生指标必须写明公式与假设，不能把推导值写成实测值。
 
 ## 4. 默认协作流程
 
