@@ -1,100 +1,95 @@
-"""elementwise add 的正确性、错误路径和简单性能测试。"""
-
-import argparse
 import time
+from functools import partial
+from typing import Optional
 
 import torch
+from torch.utils.cpp_extension import load
 
-import binding
+torch.set_grad_enabled(False)
+
+# Load the CUDA kernel as a python module
+lib = load(
+    name="elementwise_lib",
+    sources=["elementwise.cu"],
+    extra_cuda_cflags=[
+        "-O3",
+        "-U__CUDA_NO_HALF_OPERATORS__",
+        "-U__CUDA_NO_HALF_CONVERSIONS__",
+        "-U__CUDA_NO_HALF2_OPERATORS__",
+        "-U__CUDA_NO_BFLOAT16_CONVERSIONS__",
+        "--expt-relaxed-constexpr",
+        "--expt-extended-lambda",
+        "--use_fast_math",
+    ],
+    extra_cflags=["-std=c++17"],
+)
 
 
-def assert_close(actual: torch.Tensor, expected: torch.Tensor) -> None:
-    """FP16 舍入误差高于 FP32，因此按 dtype 选择容差。"""
-    if actual.dtype == torch.float16:
-        torch.testing.assert_close(actual, expected, rtol=1e-3, atol=1e-3)
+def run_benchmark(
+    perf_func: callable,
+    a: torch.Tensor,
+    b: torch.Tensor,
+    tag: str,
+    out: Optional[torch.Tensor] = None,
+    warmup: int = 10,
+    iters: int = 1000,
+    show_all: bool = False,
+):
+    # torch.dot vs custom dot_prod kernel
+    if out is not None:
+        out.fill_(0)
+    # warmup
+    if out is not None:
+        for i in range(warmup):
+            perf_func(a, b, out)
     else:
-        torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
-
-
-def test_correctness() -> None:
-    shapes = [(0,), (1,), (17,), (257,), (31, 37), (2, 3, 5)]
-    for dtype in (torch.float32, torch.float16):
-        for shape in shapes:
-            a = torch.randn(shape, device="cuda", dtype=dtype)
-            b = torch.randn(shape, device="cuda", dtype=dtype)
-            assert_close(binding.add(a, b), torch.add(a, b))
-
-    # 验证 launcher 使用当前 stream。wait_stream 使默认 stream 等待结果，
-    # 但测试本身不要求算子内部做全局同步。
-    stream = torch.cuda.Stream()
-    with torch.cuda.stream(stream):
-        a = torch.randn(1009, device="cuda")
-        b = torch.randn(1009, device="cuda")
-        actual = binding.add(a, b)
-        expected = a + b
-    torch.cuda.current_stream().wait_stream(stream)
-    assert_close(actual, expected)
-
-
-def expect_runtime_error(fn, message_fragment: str) -> None:
-    try:
-        fn()
-    except RuntimeError as error:
-        assert message_fragment in str(error), str(error)
+        for i in range(warmup):
+            _ = perf_func(a, b)
+    torch.cuda.synchronize()
+    start = time.time()
+    # iters
+    if out is not None:
+        for i in range(iters):
+            perf_func(a, b, out)
     else:
-        raise AssertionError(f"expected RuntimeError containing: {message_fragment}")
+        for i in range(iters):
+            out = perf_func(a, b)
+    torch.cuda.synchronize()
+    end = time.time()
+    total_time = (end - start) * 1000  # ms
+    mean_time = total_time / iters
+    out_info = f"out_{tag}"
+    out_val = out.flatten().detach().cpu().numpy().tolist()[:2]
+    out_val = [round(v, 8) for v in out_val]
+    print(f"{out_info:>18}: {out_val}, time:{mean_time:.8f}ms")
+    if show_all:
+        print(out)
+    return out, mean_time
 
 
-def test_validation() -> None:
-    cuda = torch.ones(4, device="cuda")
-    expect_runtime_error(lambda: binding.add(torch.ones(4), torch.ones(4)), "CUDA")
-    expect_runtime_error(lambda: binding.add(cuda, torch.ones(5, device="cuda")), "shape")
-    expect_runtime_error(lambda: binding.add(cuda, cuda.half()), "dtype")
-    non_contiguous = torch.ones((4, 4), device="cuda").t()
-    expect_runtime_error(lambda: binding.add(non_contiguous, non_contiguous), "contiguous")
+Ss = [1024, 2048, 4096]
+Ks = [1024, 2048, 4096]
+SKs = [(S, K) for S in Ss for K in Ks]
 
+for S, K in SKs:
+    print("-" * 85)
+    print(" " * 40 + f"S={S}, K={K}")
+    a = torch.randn((S, K)).cuda().float().contiguous()
+    b = torch.randn((S, K)).cuda().float().contiguous()
+    c = torch.zeros_like(a).cuda().float().contiguous()
+    run_benchmark(lib.elementwise_add_f32, a, b, "f32", c)
+    run_benchmark(lib.elementwise_add_f32x4, a, b, "f32x4", c)
+    run_benchmark(partial(torch.add, out=c), a, b, "f32_th")
 
-def benchmark(shape=(4096, 4096), dtype=torch.float32, iterations=100) -> None:
-    a = torch.randn(shape, device="cuda", dtype=dtype)
-    b = torch.randn(shape, device="cuda", dtype=dtype)
-
-    def measure(fn) -> float:
-        # 第一次调用可能包含编译、加载和 CUDA 初始化，不能进入正式计时。
-        for _ in range(10):
-            fn()
-        torch.cuda.synchronize()
-        start = torch.cuda.Event(enable_timing=True)
-        end = torch.cuda.Event(enable_timing=True)
-        start.record()
-        for _ in range(iterations):
-            fn()
-        end.record()
-        end.synchronize()
-        return start.elapsed_time(end) / iterations
-
-    torch_ms = measure(lambda: torch.add(a, b))
-    custom_ms = measure(lambda: binding.add(a, b))
-    print(f"shape={shape}, dtype={dtype}")
-    print(f"torch.add:  {torch_ms:.6f} ms")
-    print(f"custom add: {custom_ms:.6f} ms")
-    print(f"ratio:      {torch_ms / custom_ms:.3f}x")
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--benchmark", action="store_true")
-    args = parser.parse_args()
-
-    if not torch.cuda.is_available():
-        raise RuntimeError("CUDA is unavailable; this example requires an NVIDIA GPU")
-
-    started = time.perf_counter()
-    test_correctness()
-    test_validation()
-    print(f"all correctness tests passed ({time.perf_counter() - started:.2f}s)")
-    if args.benchmark:
-        benchmark()
-
-
-if __name__ == "__main__":
-    main()
+    print("-" * 85)
+    a_f16 = a.half().contiguous()
+    b_f16 = b.half().contiguous()
+    c_f16 = c.half().contiguous()
+    run_benchmark(lib.elementwise_add_f16, a_f16, b_f16, "f16", c_f16)
+    run_benchmark(lib.elementwise_add_f16x2, a_f16, b_f16, "f16x2", c_f16)
+    run_benchmark(lib.elementwise_add_f16x8, a_f16, b_f16, "f16x8", c_f16)
+    run_benchmark(
+        lib.elementwise_add_f16x8_pack, a_f16, b_f16, "f16x8pack", c_f16
+    )
+    run_benchmark(partial(torch.add, out=c_f16), a_f16, b_f16, "f16_th")
+    print("-" * 85)

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Initialize CUDA Operator"
+  short_description: "Create a CUDA operator README scaffold from a chosen list"
+  default_prompt: "Use $init-cuda-operator to initialize a CUDA operator directory and README from my implementation list."
