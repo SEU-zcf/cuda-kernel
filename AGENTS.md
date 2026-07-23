@@ -185,6 +185,23 @@ Codex 可以：
 
 如果实现范围不明确，Codex 应列出从当前源码看到的版本并请求用户确认；不能自行决定哪些版本属于本次学习内容。
 
+### 阶段 A.1：新增算子的默认文档与 NCU 流程
+
+用户新增 `kernel/<op_name>/` 下的算子源码后，除非用户明确说明跳过其中某项，Codex 默认按以下流程完成资料接入；用户无需每次重复说明。该授权只覆盖用户已经放入源码的实现与文档/NCU 入口，不授权 Codex 选择新版本、修改算法或执行远端任务。
+
+1. **先锁定实现范围并阅读源码。** 开始前查看工作树状态；读取 Python 调用、扩展加载、binding、launcher 和 CUDA kernel。只以当前实际存在的 binding/kernel 作为实现清单。沿调用链记录输入输出、dtype、shape、连续布局、对齐、grid/block、每线程元素数、load/compute/store、尾部路径、资源使用与错误检查。源码缺失、为空或与 Python binding 不一致时，明确标为待补充，不能据名称猜测实现细节。
+2. **首次文档化。** 创建或更新 `kernel/<op_name>/README.md`，写明算子定义、实际实现表、执行链路、版本差异、接口/正确性/尾部/对齐约束和已知风险。所有尚未由远端数据支持的性能描述使用“源码事实”“推断”或“待验证”；不要把向量类型、宏或注释直接写成宽指令、无 spill 或性能提升。
+3. **建立 NCU 专用入口。** 在算子存在 CUDA extension 时，创建或更新 `kernel/<op_name>/test_for_ncu.py`：
+   - 通过 `Path(__file__).resolve()` 定位源码，并复用现有 extension 源和编译选项，同时为 CUDA flags 添加 `-lineinfo`；
+   - 提供 `--implementation`（每个已存在实现加 `all`）、适合该算子的 shape 参数、`--warmup`、`--profile-iters`（默认 1）、`--device`、`--seed` 和可选 `--check`；
+   - 在 profiler range 外完成输入/输出分配、参考计算、完整正确性检查与所有 warmup；各实现使用等价 shape 和兼容的输入；
+   - warmup 后同步，用 `cudaProfilerStart()` / `cudaProfilerStop()` 包围且仅包围目标 kernel launch；添加外层 capture NVTX range 和每个实现的内层 NVTX range；`all` 在一次 range 中启动所有已选实现，以产出一个 `.ncu-rep`；
+   - 依据源码已知的 dtype、形状、对齐和尾部前提拒绝不安全的 profiling 参数，而不修改 kernel 掩盖问题。
+4. **把采集方法写入 README。** 提供一次采集全部实现的远端命令、`ncu --import ... --page source --print-source cuda,sass` 命令，以及实现/shape 参数说明。all-implementation 命令不得用 `--kernel-name` 或 `--launch-count` 截掉其他实现；说明 `--set full` 会 replay、NCU duration 不是普通 benchmark latency、默认 `--cache-control all` 会影响 cache 状态，且 `.ncu-rep` 不提交仓库。
+5. **用户回传 NCU 结果后的默认沉淀。** 收到 NCU report、导出数据或截图后，默认更新 README 的简要结果并创建或更新 `docs/concepts/<op_name>.md`。原理文档必须先写实现全景表：`kernel | 前一版具体问题 | 新机制 | 解决内容 | 剩余限制 | 证据`，再按 FP32/FP16 或其他独立分支分别写问题链。记录截图/报告中可见的原始 Duration、grid、block、register、吞吐或 rule 输出；缺失的 commit、命令、软件版本、正确性和形状不可补造。若形状只能由 launch 配置反推，标为“推断”。
+6. **解释 NCU 时遵守证据边界。** 用 Source/SASS 确认实际 `LDG`/`STG` 宽度，用 Local Memory 指标和 `LDL`/`STL` 确认 spill，用 L1TEX access pattern 确认 sector/合并访问，用 Memory Workload 与 scheduler stall 指标判断等待来源。Summary 中的 NCU Estimated Speedup 只是规则给出的潜在上界，不是实现间实测 speedup；NCU replay Duration 也不得写入正常 benchmark 性能表。现有材料不足时，只请求能确认问题的最小页面或导出指标。
+7. **结束条件。** 交付 README、NCU 入口和（收到 NCU 结果后）原理文档；报告 NCU 已验证结论、仅由源码支持的推断、最小证据缺口，并明确没有在本机运行构建、测试、benchmark 或 profiler。除非用户明确要求，不创建实验结果文件、提交、推送或修改 CUDA/C++/Python 算子实现。
+
 ### 阶段 B：源码解读
 
 Codex 按执行链路阅读代码：

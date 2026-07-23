@@ -80,9 +80,23 @@ otherwise:
 
 ## 正确性与性能状态
 
-`sigmoid.py` 当前对 `S,K ∈ {1024, 2048, 4096}` 分别运行各个实现和 `torch.sigmoid(..., out=y)`，但只打印每个输出的前两个值，并以 Python 墙钟时间除以迭代数。因此当前没有可写入性能表的远端 latency，也没有完整正确性验证结果。
+`sigmoid.py` 对 `S,K ∈ {1024, 2048, 4096}` 分别运行各个实现和 `torch.sigmoid(..., out=y)`。用户已回传完整的 9 shape benchmark stdout；完整的原始时间、派生 speedup、测量口径与限制见 [H200 Sigmoid 向量化实验](../../docs/experiments/sigmoid-vectorization-h200.md)。
 
 `test_for_ncu.py --check` 会在 warmup 和 profiler range 之外，以完整 Tensor 的 `torch.sigmoid(x)` 对输出进行比较；FP32 使用 `rtol=1e-5, atol=1e-6`，FP16 使用 `rtol=2e-3, atol=1e-4`。这些是 NCU 采集前的保护检查，不等同于覆盖所有 dtype、shape、尾部和特殊值的完整测试。
+
+### 已验证 benchmark 结果（H200）
+
+- `f32x4` 相对仓库标量 `f32` 在全部 9 组 shape 更快，范围为 `1.036×–1.865×`；相对同 dtype PyTorch 的范围为 `0.957×–1.489×`。
+- `f16x8pack` 相对仓库标量 `f16` 在全部 9 组 shape 更快，范围为 `1.183×–2.362×`；相对 `f16x8` 的范围为 `0.991×–1.231×`，包含 `1024×1024` 的轻微退化。
+- 最大 `4096×4096` 上，f32x4 为 `0.03579187 ms`、PyTorch FP32 为 `0.03520656 ms`；f16x8pack 为 `0.02147102 ms`、PyTorch FP16 为 `0.02030849 ms`。
+
+每次 benchmark 只打印前两个输出。custom 版本在每个同 dtype shape 内的两个打印值一致，但这不是完整正确性验证；与 PyTorch 的个别打印值存在末位或 FP16 值差异，完整误差范围仍为待验证。
+
+### 已有 NCU Summary（H200）
+
+用户提供了一次包含全部六个 kernel 的 H200 NCU Summary 截图。由 grid/block 与当前 launcher 推断，其输入为 `4096×4096`；截图本身没有完整命令、正确性输出或 report 文件。该 capture 的 profiler Duration 为：f32 `55.94 µs`、f32x4 `33.28 µs`、f16 `55.01 µs`、f16x2 `42.75 µs`、f16x8 `27.42 µs`、f16x8pack `27.20 µs`。这些是 **NCU profiler 数据**，不能替代常规 benchmark latency。
+
+完整的问题链、原始 Summary 指标、可确认结论与 Source/SASS 证据缺口见 [Sigmoid：从每线程粒度到 FP16 16-byte pack](../../docs/concepts/sigmoid.md)。
 
 ## Nsight Compute 专用入口
 
