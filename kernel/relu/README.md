@@ -72,11 +72,23 @@ otherwise:
 
 ## 正确性与性能状态
 
-`relu.py` 当前对 `S,K ∈ {1024, 2048, 4096}` 运行 custom 实现与 `torch.relu`，但尚未提供远端输出。没有完整正确性结果、benchmark latency 或 NCU 数据；不得据源码声称向量实现更快。
+`relu.py` 对 `S,K ∈ {1024, 2048, 4096}` 运行 custom 实现与 `torch.relu`。用户已回传完整 9 shape benchmark stdout；原始 latency、speedup、测量口径与限制见 [H200 ReLU 向量化实验](../../docs/experiments/relu-vectorization-h200.md)。
 
 **源码事实**：custom 调用传入预分配 `y`，而当前 benchmark 的 `torch.relu` 调用未传 `out=`，`run_benchmark` 会在每次计时迭代取得一个新输出 Tensor。因此未来 custom 与 `torch.relu` 的时间比值包含不同的输出分配/allocator 条件，不是严格的纯 kernel 对比；记录性能时必须保留这一测量口径。
 
 `test_for_ncu.py --check` 在 warmup 与 profiler range 之外比较完整输出 `torch.relu(x)`，但不覆盖尾部、非连续输入或特殊值。
+
+### 已验证 benchmark 结果（H200）
+
+- `f32x4` 相对仓库标量 `f32` 在全部 9 组 shape 更快，范围 `1.030×–1.887×`。
+- `f16x8pack` 相对仓库标量 `f16` 在全部 9 组更快，范围 `1.037×–3.418×`；相对 `f16x8` 为 `0.971×–1.170×`，包含 3 组轻微退化。
+- 最大 `4096×4096` 上，f16x8pack 为 `0.01902509 ms`，当前 PyTorch baseline 为 `0.01986933 ms`；该 `1.044×` 比值受输出分配条件不等价影响，不能视为纯 kernel 结论。
+
+### 已有 NCU Summary（H200）
+
+用户提供了一次包含全部六个 kernel 的 H200 NCU Summary。由 grid/block 与 launcher 推断输入为 `4096×4096`；f32、f32x4、f16、f16x2、f16x8、f16x8pack 的 profiler Duration 分别为 `53.73`、`34.14`、`48.22`、`42.53`、`17.95`、`16.74 µs`。这些是 NCU replay 数据，不能替代 benchmark latency。
+
+完整问题链、NCU rule、原始 Summary 指标和 Source/SASS 证据缺口见 [ReLU：每线程粒度、packed FP16 max 与测量边界](../../docs/concepts/relu.md)。
 
 ## Nsight Compute 专用入口
 

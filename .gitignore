@@ -12,3 +12,6 @@ dist/
 # torch.utils.cpp_extension.load 默认会使用 ~/.cache/torch_extensions；
 # 若通过 TORCH_EXTENSIONS_DIR 将缓存放到项目内，也不要提交编译产物。
 .torch_extensions/
+
+# Nsight Compute profiling reports are generated artifacts, not experiment records.
+*.ncu-rep
