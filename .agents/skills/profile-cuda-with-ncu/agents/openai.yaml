@@ -1,0 +1,4 @@
+interface:
+  display_name: "Profile CUDA With NCU"
+  short_description: "Create one-report NCU tests with CUDA and SASS correlation"
+  default_prompt: "Use $profile-cuda-with-ncu to create an NCU test that captures all implementations for a configurable shape in one report."

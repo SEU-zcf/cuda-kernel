@@ -201,11 +201,21 @@ ncu \
 
 该 profiler range 内按 `f32`、`f32x4`、`f16`、`f16x2`、`f16x8`、`f16x8pack` 的顺序各启动一次。这里不设置 `--kernel-name` 和 `--launch-count`，由脚本中的 `cudaProfilerStart()` / `cudaProfilerStop()` 控制完整采集范围。
 
+在远端终端查看 CUDA 源码与 SASS 对照：
+
+```bash
+ncu --import ncu-elementwise-all-4096x4096.ncu-rep \
+  --page source \
+  --print-source cuda,sass
+```
+
+也可以直接在 Nsight Compute UI 中打开同一个 `.ncu-rep`，并在报告中切换六个 kernel entry。
+
 NCU full set 会 replay kernel，因此 profiler 中的执行时间不写回正式 benchmark latency 表。NCU 默认 `--cache-control all`，会在 replay 前清空 GPU cache；脚本的 warmup 用于避开首次执行状态，但不保证 profile 时保持 L2 热缓存。只有明确需要模拟热缓存且接受多 pass 指标可能不一致时，才在远端命令中使用 `--cache-control none`。
 
 ## 技巧与原理
 
-通用原理见 [向量化访存与 packed FP16 算术](../../docs/concepts/vectorized-memory-access-and-packed-fp16.md)，包括：
+完整原理见 [Elementwise Add：从问题到解法的向量化演进](../../docs/concepts/elementwise.md)，包括：
 
 - 合并访存与单线程向量化是两个不同层次的问题；
 - `float4`、`half2` 和 128-bit load/store 的工作机制；

@@ -249,8 +249,8 @@ kernel/<op_name>/README.md
 docs/experiments/<op_name>-<topic>.md
     某次具体实验的环境、方法、原始数据、派生数据和结论
 
-docs/concepts/<technique>.md
-    跨算子可复用的 CUDA 技巧与原理
+docs/concepts/<op_name>.md
+    以算子类型命名的技巧与原理沉淀；可在其中提炼跨算子经验
 ```
 
 如果上述目录尚不存在，只有在用户要求沉淀相应内容时才创建；不要为了预设结构一次性生成空文档。
@@ -301,7 +301,7 @@ README 只描述仓库中实际存在或用户明确计划记录的版本，不�
 9. 常见错误；
 10. 可迁移到其他算子的经验。
 
-同一原理不要在多个算子 README 中完整复制。README 保留当前算子的具体应用，通用解释链接到 `docs/concepts/`。
+同一原理不要在多个算子 README 中完整复制。README 保留当前算子的具体应用，完整解释链接到以算子类型命名的 `docs/concepts/<op_name>.md`；其中可以提炼跨算子可复用的经验。
 
 ## 6. 性能表格规范
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Summarize CUDA Operator Techniques"
+  short_description: "Document CUDA kernels as evidence-backed problem chains"
+  default_prompt: "Use $summarize-cuda-operator-techniques to analyze this operator's kernels and document each problem, solution, and NCU-backed conclusion."
