@@ -17,7 +17,7 @@ CUTLASS_REPO_PATH = os.environ.get(
 # Load the CUDA kernel as a python module
 lib = load(
     name="mat_transpose_lib",
-    sources=["mat_transpose.cu", "mat_transpose_cute.cu"],
+    sources=["mat_transpose.cu"],
     extra_cuda_cflags=[
         "-O3",
         "-U__CUDA_NO_HALF_OPERATORS__",
@@ -131,66 +131,6 @@ for M, N in MNs:
         lib.mat_transpose_f32x4_shared_bcf_merge_write_row2col2d,
         x,
         "f32x4_shared_bcf_merge_write_row2col(2d)",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_col2row_reg,
-        x,
-        "mat_transpose_cute_col2row_reg",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row2col_reg,
-        x,
-        "mat_transpose_cute_row2col_reg",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_col_smem, x, "mat_transpose_cute_col_smem", y
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_smem, x, "mat_transpose_cute_row_smem", y
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_col_smem_swizzled,
-        x,
-        "mat_transpose_cute_col_smem_swizzled",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_smem_swizzled,
-        x,
-        "mat_transpose_cute_row_smem_swizzled",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_cvectorized,
-        x,
-        "mat_transpose_cute_row_cvectorized",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_rvectorized,
-        x,
-        "mat_transpose_cute_row_rvectorized",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_cvectorized_swizzled,
-        x,
-        "mat_transpose_cute_row_cvectorized_swizzled",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_rvectorized_swizzled,
-        x,
-        "mat_transpose_cute_row_rvectorized_swizzled",
-        y,
-    )
-    run_benchmark(
-        lib.mat_transpose_cute_row_rvectorized_swizzled_optimized,
-        x,
-        "mat_transpose_cute_row_rvectorized_swizzled_optimized",
         y,
     )
     run_benchmark(
