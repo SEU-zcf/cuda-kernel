@@ -74,7 +74,11 @@ otherwise:
 
 ## 性能状态
 
-目前没有本算子的远端 benchmark、正确性输出或 NCU report，因此不存在已验证的性能结论。`reduce.py` 的 `torch.sum` 路径和 custom binding 的输出分配/归约实现不同，未来比较必须保留实际 benchmark 命令、统计量与输出分配口径。
+用户已回传 9 组 shape 的 benchmark stdout 与一张 `4096×4096`、全部 20 个 custom kernel 的 NCU Summary 截图。完整原始 mean latency、公式、比较边界、launch 配置与 NCU rule 记录在 [H200 benchmark 与 NCU Summary](../../docs/experiments/reduce-block-all-reduce-h200.md)；问题链与可迁移原理见 [Block All Reduce：线程粒度、分层归约与全局原子合并](../../docs/concepts/reduce.md)。
+
+**已验证：**在 `4096×4096`，FP32 x4、FP16 x8pack-f32、BF16 x8pack-bf16、FP8 E4M3 x16pack、INT8 x16pack 相对各自 scalar custom 的 speedup 分别为 `2.530×`、`4.121×`、`4.465×`、`4.324×`、`4.071×`。这是端到端调用 mean latency；各 branch 的 output dtype、累加语义和 PyTorch reference 不完全相同，不能把它们直接解释为严格同语义 kernel-only 排名。
+
+**已验证：**NCU Summary 的 `4096×4096` launch geometry 与源码 launcher 一致，且每个 custom kernel 显示 16 registers/thread。截图没有 Source/SASS、local-memory 或 L1TEX access-pattern 页面，故宽全局访问、spill 与具体瓶颈仍待验证。NCU replay Duration 不写入 benchmark 表。
 
 ## Nsight Compute 专用入口
 
