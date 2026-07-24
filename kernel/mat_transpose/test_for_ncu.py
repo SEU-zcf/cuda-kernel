@@ -78,6 +78,55 @@ IMPLEMENTATIONS = {
         "kernel": "mat_transpose_f32x4_shared_bcf_merge_write_row2col2d_kernel",
         "requires_multiple_4": True,
     },
+    "cute_col2row_reg": {
+        "binding": "mat_transpose_cute_col2row_reg",
+        "kernel": "mat_transpose_cute_reg_kernel",
+    },
+    "cute_row2col_reg": {
+        "binding": "mat_transpose_cute_row2col_reg",
+        "kernel": "mat_transpose_cute_reg_kernel",
+    },
+    "cute_col_smem": {
+        "binding": "mat_transpose_cute_col_smem",
+        "kernel": "mat_transpose_cute_smem_kernel",
+    },
+    "cute_row_smem": {
+        "binding": "mat_transpose_cute_row_smem",
+        "kernel": "mat_transpose_cute_smem_kernel",
+    },
+    "cute_col_smem_swizzled": {
+        "binding": "mat_transpose_cute_col_smem_swizzled",
+        "kernel": "mat_transpose_cute_smem_kernel",
+    },
+    "cute_row_smem_swizzled": {
+        "binding": "mat_transpose_cute_row_smem_swizzled",
+        "kernel": "mat_transpose_cute_smem_kernel",
+    },
+    "cute_row_cvectorized": {
+        "binding": "mat_transpose_cute_row_cvectorized",
+        "kernel": "mat_transpose_cute_smem_vectorized_kernel",
+        "requires_multiple_4": True,
+    },
+    "cute_row_rvectorized": {
+        "binding": "mat_transpose_cute_row_rvectorized",
+        "kernel": "mat_transpose_cute_smem_vectorized_kernel",
+        "requires_multiple_4": True,
+    },
+    "cute_row_cvectorized_swizzled": {
+        "binding": "mat_transpose_cute_row_cvectorized_swizzled",
+        "kernel": "mat_transpose_cute_smem_vectorized_kernel",
+        "requires_multiple_4": True,
+    },
+    "cute_row_rvectorized_swizzled": {
+        "binding": "mat_transpose_cute_row_rvectorized_swizzled",
+        "kernel": "mat_transpose_cute_smem_vectorized_kernel",
+        "requires_multiple_4": True,
+    },
+    "cute_row_rvectorized_swizzled_optimized": {
+        "binding": "mat_transpose_cute_row_rvectorized_swizzled_optimized",
+        "kernel": "mat_transpose_cute_smem_vectorized_optimized_kernel",
+        "requires_multiple_4": True,
+    },
 }
 
 

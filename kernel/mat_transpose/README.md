@@ -52,7 +52,24 @@ y[j, i] = x[i, j]
 
 [test_for_ncu.py](test_for_ncu.py) 只列出上表的 14 个手写 CUDA implementation 及 `all`；CuTe binding 不能作为 `--implementation` 参数。shape 参数为 `--m`、`--n`（默认 `4096`），另有 `--warmup`、`--profile-iters`、`--device`、`--seed`、`--check` 与 `--cutlass-repo`。它会在 capture 外分配输入/输出、运行完整 `x.transpose(0, 1)` 检查与 warmup。
 
-若 CUTLASS 不在仓库的 `third-party/cutlass`，先指定其根目录：
+### 远端 CUTLASS 初始化
+
+CUTLASS 已作为仓库的 `third-party/cutlass` Git submodule 固定在当前记录的 commit。新 clone 仓库时：
+
+```bash
+git clone --recurse-submodules <repo-url> cuda-kernel
+cd cuda-kernel
+```
+
+已有远端工作树在拉取包含 submodule 的提交后执行：
+
+```bash
+git submodule sync --recursive
+git submodule update --init --recursive --depth 1
+test -f third-party/cutlass/include/cute/tensor.hpp
+```
+
+默认情况下 [mat_transpose.py](mat_transpose.py) 与 NCU 入口会使用这个 `third-party/cutlass` 路径。若需要临时使用其它 CUTLASS checkout，才设置：
 
 ```bash
 export CUTLASS_REPO_PATH=/path/to/cutlass
