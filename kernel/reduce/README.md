@@ -39,7 +39,7 @@ y[0] = sum(x[i])
 
 ## 执行链路与版本差异
 
-当前 [reduce.py](reduce.py) 的 `load()` 请求 `block_all_reduce.cu`，但新增目录实际只有 [reduce.cu](reduce.cu)，因此该 benchmark 脚本按当前工作树无法加载 extension。这是**源码事实**，尚待用户决定是否修复。下面描述的是实际存在的 `reduce.cu` binding 执行链路；[test_for_ncu.py](test_for_ncu.py) 以自身路径明确加载该文件。
+当前 [reduce.py](reduce.py) 和 [test_for_ncu.py](test_for_ncu.py) 都加载 [reduce.cu](reduce.cu)：前者使用当前工作目录中的文件名，后者以自身路径明确定位源码。
 
 每个 binding 在 C++ 中创建 `zeros({1})` 的输出，启动一个 block all-reduce kernel；每个 block 的线程先做 warp shuffle XOR 归约，各 warp lane 0 写入 shared memory，再由第一个 warp 归约这些 warp partial，最后线程 0 对全局标量执行一次 `atomicAdd`。
 
@@ -64,14 +64,13 @@ otherwise:
 **源码事实：**
 
 - binding 仅检查输入 dtype；未检查 CUDA device、contiguous、对齐、shape、元素数或 kernel launch error。
-- `reduce.py` 的 source filename 与目录中实际 CUDA 文件不一致（请求 `block_all_reduce.cu`，实际为 `reduce.cu`），所以当前 benchmark 入口不能构建；NCU 入口不复用这个错误的 source 字符串。
 - 输出 Tensor 被硬编码创建在 `CUDA:0`，因此当前 NCU 入口拒绝 `--device` 非 0；调用其它 device 的输入并不安全。
 - `S`、`K` 和展平后的 `N` 都使用 `int`，超大输入有溢出风险。
 - 对二维输入，`K / E` 采用整数除法。`K` 不能整除 `E` 会产生遗漏或不完整 vector；`K / E <= 1024` 但不属于六个已实例化 block size 会抛错。
 - 向量版本在完整尾部检查前读取 pack：`f32x4`、`f16x2`、`bf16x2`、`f16x8pack`、`bf16x8pack`、FP8 x16 pack 与 INT8 x16 pack 都不能安全处理不完整末尾。flattened fallback 的最后一个 block 也必须完整覆盖。
 - 跨 block 通过 `atomicAdd` 合并；浮点加法顺序随 block 完成次序而变。低精度版本还包含 FP16/BF16 局部累加，结果不应期待与单一确定顺序的 FP32 reference 位一致。INT8 的 INT32 累加在不溢出时应精确。
 
-[test_for_ncu.py](test_for_ncu.py) 只接受满足上述 vector 宽度和 block-size 前提的 shape。可选 `--check` 在 warmup 和 capture 之外完成一个标量完整结果比较：FP32 使用较紧容差，低精度路径使用明确较宽容差，INT8 精确比较。这是对当前随机输入和 shape 的检查，不覆盖非连续输入、尾部、溢出、特殊值或不同设备。
+[test_for_ncu.py](test_for_ncu.py) 只接受满足上述 vector 宽度和 block-size 前提的 shape。可选 `--check` 在 warmup 和 capture 之外，以与 profiler 输入分开的全 1 Tensor 检查完整输出是否恰好为 `S * K`；该数值在当前 `4096×4096` shape 和所有现有累加路径中可精确表示，避免随机浮点输入经 block `atomicAdd` 合并时的顺序相关舍入误差。这会检查元素覆盖、pack 宽度和归约路径，但不衡量随机数据的数值误差，也不覆盖非连续输入、尾部、溢出、特殊值或不同设备。
 
 ## 性能状态
 

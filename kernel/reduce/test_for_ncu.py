@@ -259,21 +259,27 @@ def make_input(dtype, shape, device):
     return values.to(dtype=dtype)
 
 
-def reference_sum(values):
+def make_check_input(dtype, shape, device):
+    return torch.ones(shape, device=device, dtype=dtype)
+
+
+def expected_check_sum(values):
     if values.dtype == torch.int8:
-        return values.sum(dtype=torch.int32)
-    return values.float().sum(dtype=torch.float32)
+        dtype = torch.int32
+    else:
+        dtype = torch.float32
+    return torch.tensor([values.numel()], device=values.device, dtype=dtype)
 
 
-def check_output(name, implementation, kernel, values):
-    expected = reference_sum(values)
+def check_output(name, kernel, values):
+    expected = expected_check_sum(values)
     actual = kernel(values)
     torch.cuda.synchronize(values.device)
     torch.testing.assert_close(
         actual,
         expected,
-        rtol=implementation["rtol"],
-        atol=implementation["atol"],
+        rtol=0,
+        atol=0,
         msg=f"reduction check failed for {name}",
     )
 
@@ -289,6 +295,7 @@ def main():
     with torch.cuda.device(device):
         extension = load_extension()
         tensors = {}
+        check_tensors = {}
         workloads = []
         for name, implementation in selected:
             dtype = implementation["dtype"]
@@ -299,8 +306,13 @@ def main():
             workloads.append((name, implementation, kernel, values))
 
         if args.check:
-            for name, implementation, kernel, values in workloads:
-                check_output(name, implementation, kernel, values)
+            for name, implementation, kernel, _ in workloads:
+                dtype = implementation["dtype"]
+                if dtype not in check_tensors:
+                    check_tensors[dtype] = make_check_input(
+                        dtype, (args.s, args.k), device
+                    )
+                check_output(name, kernel, check_tensors[dtype])
 
         for _, _, kernel, values in workloads:
             for _ in range(args.warmup):
